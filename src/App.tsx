@@ -268,6 +268,7 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sessionId: gameState.sessionId,
+          stateToken: gameState.stateToken,
           mode: actionMode,
           targetCouncilor: actionMode === "decree" ? undefined : selectedTarget,
           actionText: actionText.trim(),

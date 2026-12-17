@@ -80,6 +80,7 @@ export interface PublicGameState {
   finalBetrayalMeters?: BetrayalMeters;
   traitorRevealed?: CouncilorId | null;
   historyCount: number;
+  stateToken?: string;
 }
 
 export interface ReignRecord {

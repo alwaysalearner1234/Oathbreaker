@@ -244,6 +244,44 @@ interface ServerGameState {
 const sessions = new Map<string, ServerGameState>();
 let latestSessionId: string | null = null;
 
+function getStateCipherKey(): Buffer {
+  const secret =
+    process.env.SESSION_SECRET ||
+    process.env.GEMINI_API_KEY ||
+    process.env.VEX_API_KEY ||
+    "iron-council-local-fallback";
+  return crypto.createHash("sha256").update(secret).digest();
+}
+
+function sealState(state: ServerGameState): string {
+  const key = getStateCipherKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([
+    cipher.update(JSON.stringify(state), "utf8"),
+    cipher.final(),
+  ]);
+  const tag = cipher.getAuthTag();
+  return Buffer.concat([iv, tag, encrypted]).toString("base64url");
+}
+
+function unsealState(token: unknown): ServerGameState | null {
+  if (typeof token !== "string" || !token) return null;
+  try {
+    const raw = Buffer.from(token, "base64url");
+    if (raw.length < 29) return null;
+    const iv = raw.subarray(0, 12);
+    const tag = raw.subarray(12, 28);
+    const encrypted = raw.subarray(28);
+    const decipher = crypto.createDecipheriv("aes-256-gcm", getStateCipherKey(), iv);
+    decipher.setAuthTag(tag);
+    const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+    return JSON.parse(decrypted) as ServerGameState;
+  } catch {
+    return null;
+  }
+}
+
 // Lazily instantiated Gemini clients (server-side only)
 let geminiClient: GoogleGenAI | null = null;
 let geminiAudioClient: GoogleGenAI | null = null;
@@ -319,6 +357,7 @@ function toPublicState(state: ServerGameState): PublicGameState {
     gameOver: state.gameOver,
     epilogue: state.epilogue,
     historyCount: state.history.length,
+    stateToken: sealState(state),
   };
 
   if (state.gameOver !== "continue") {
@@ -595,17 +634,31 @@ app.post("/api/game/turn", async (req, res) => {
   try {
     const body = req.body as {
       sessionId?: unknown;
+      stateToken?: unknown;
       mode?: unknown;
       targetCouncilor?: unknown;
       actionText?: unknown;
     };
 
-    if (typeof body.sessionId !== "string" || !sessions.has(body.sessionId)) {
+    if (typeof body.sessionId !== "string") {
       res.status(404).json({ error: "Active reign session not found. Start a new reign." });
       return;
     }
 
-    const state = sessions.get(body.sessionId)!;
+    let state = sessions.get(body.sessionId);
+    if (!state) {
+      const restored = unsealState(body.stateToken);
+      if (restored && restored.sessionId === body.sessionId) {
+        state = restored;
+        sessions.set(state.sessionId, state);
+      }
+    }
+
+    if (!state) {
+      res.status(404).json({ error: "Active reign session not found. Start a new reign." });
+      return;
+    }
+
     if (state.gameOver !== "continue") {
       res.status(400).json({ error: "This reign has already concluded." });
       return;
@@ -1156,7 +1209,12 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error("Failed to start server:", err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error("Failed to start server:", err);
+    process.exit(1);
+  });
+}
+
+export { app };
+export default app;

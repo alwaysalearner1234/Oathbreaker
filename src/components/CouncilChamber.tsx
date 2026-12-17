@@ -340,6 +340,12 @@ export function CouncilChamber({
               maxLength={600}
               value={actionText}
               onChange={(e) => onChangeActionText(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && actionText.trim() && !isSubmitting) {
+                  e.preventDefault();
+                  onSubmitTurn();
+                }
+              }}
               disabled={isSubmitting}
               placeholder={
                 actionMode === "decree"
@@ -355,7 +361,7 @@ export function CouncilChamber({
 
             {/* Quick Diplomatic Templates */}
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-stone-500 dark:text-zinc-400">
+              <span className="text-xs text-stone-600 dark:text-zinc-400">
                 Suggested moves:
               </span>
               {QUICK_PROMPTS[actionMode].map((prompt, i) => (
@@ -363,7 +369,7 @@ export function CouncilChamber({
                   key={i}
                   type="button"
                   onClick={() => onChangeActionText(prompt)}
-                  className="text-xs text-left px-2.5 py-1 border border-stone-300/80 dark:border-zinc-700 rounded-sm text-stone-700 dark:text-zinc-300 hover:bg-stone-200/60 dark:hover:bg-zinc-800 transition-colors max-w-[260px] truncate"
+                  className="text-xs text-left px-2.5 py-1.5 border border-stone-300/80 dark:border-zinc-700 rounded-sm text-stone-700 dark:text-zinc-300 hover:bg-stone-200/60 dark:hover:bg-zinc-800 transition-colors max-w-[260px] truncate cursor-pointer"
                   title={prompt}
                 >
                   {prompt}
@@ -372,22 +378,26 @@ export function CouncilChamber({
             </div>
 
             {errorMessage && (
-              <div
+              <p
                 role="alert"
                 className="text-sm text-[#8B1E1E] dark:text-[#E06C6C] border border-[#8B1E1E]/40 bg-[#8B1E1E]/5 px-3.5 py-2.5 rounded-sm"
               >
                 {errorMessage}
-              </div>
+              </p>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <span className="text-xs font-mono-tabular text-stone-500 dark:text-zinc-400">
-                {actionText.length}/600 characters
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 mt-1 border-t border-stone-200/90 dark:border-zinc-800">
+              <div className="flex items-center gap-3 text-xs text-stone-600 dark:text-zinc-400">
+                <span className="font-mono-tabular">
+                  {actionText.length}/600 characters
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>Ctrl/Cmd + Enter to seal</span>
+              </div>
               <button
                 type="submit"
                 disabled={isSubmitting || !actionText.trim()}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium bg-[#8B1E1E] hover:bg-[#701616] disabled:opacity-50 text-[#FAF7F0] rounded-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                className="inline-flex items-center justify-center gap-2 min-h-[40px] px-5 py-2 text-sm font-medium bg-[#8B1E1E] hover:bg-[#701616] disabled:bg-stone-400 dark:disabled:bg-zinc-700 disabled:text-[#FAF7F0]/80 text-[#FAF7F0] rounded-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B1E1E]"
               >
                 {isSubmitting ? (
                   <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
