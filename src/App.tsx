@@ -230,8 +230,13 @@ export default function App() {
     stopAudio();
     setErrorMessage(null);
     setIsInitializing(true);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 25000);
     try {
-      const res = await fetch("/api/game/new", { method: "POST" });
+      const res = await fetch("/api/game/new", {
+        method: "POST",
+        signal: controller.signal,
+      });
       const data = (await res.json()) as PublicGameState & { error?: string };
       if (!res.ok) {
         throw new Error(data.error || "Failed to summon the Small Council.");
@@ -247,10 +252,15 @@ export default function App() {
         void handleSpeak("crisis", `${data.crisisTitle}. ${data.crisisDescription}`);
       }
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Failed to start a new reign."
-      );
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setErrorMessage("The Small Council took too long to respond. Please try again.");
+      } else {
+        setErrorMessage(
+          err instanceof Error ? err.message : "Failed to start a new reign."
+        );
+      }
     } finally {
+      window.clearTimeout(timeoutId);
       setIsInitializing(false);
     }
   }, [handleSpeak, stopAudio, voiceNarrationEnabled]);
@@ -261,11 +271,14 @@ export default function App() {
     playSealSound();
     setErrorMessage(null);
     setIsSubmitting(true);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 45000);
 
     try {
       const res = await fetch("/api/game/turn", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           sessionId: gameState.sessionId,
           stateToken: gameState.stateToken,
@@ -293,10 +306,15 @@ export default function App() {
         }
       }
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Could not seal your decree."
-      );
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setErrorMessage("The council deliberation timed out. Please seal your decree again.");
+      } else {
+        setErrorMessage(
+          err instanceof Error ? err.message : "Could not seal your decree."
+        );
+      }
     } finally {
+      window.clearTimeout(timeoutId);
       setIsSubmitting(false);
     }
   }, [

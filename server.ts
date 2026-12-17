@@ -448,15 +448,18 @@ async function callGameMasterAI(params: {
   }
 
   const ai = getGeminiClient();
+  const model = params.highStakes ? "gemini-4-hydrogen" : "gemini-3.5-flash-lite";
+  const generationConfig = params.highStakes
+    ? { thinking_level: "low" as const }
+    : { thinking_level: "minimal" as const };
+
   const runGemini = async (prevId?: string) => {
     const interaction = await ai.interactions.create({
-      model: "gemini-4-hydrogen",
+      model,
       input: params.prompt,
       system_instruction: SYSTEM_INSTRUCTION,
       previous_interaction_id: prevId,
-      generation_config: {
-        thinking_level: "low",
-      },
+      generation_config: generationConfig,
       response_format: {
         type: "text",
         mime_type: "application/json",
@@ -540,9 +543,147 @@ function sanitizeArguments(args: CouncilArgument[], statuses: Record<CouncilorId
 const app = express();
 app.use(express.json({ limit: "256kb" }));
 
-// Start a new reign (Turn 1)
-app.post("/api/game/new", async (_req, res) => {
+const OPENING_SCENARIOS: Array<{
+  outcomeSummary: string;
+  crisisTitle: string;
+  crisisDescription: string;
+  councilArguments: CouncilArgument[];
+}> = [
+  {
+    outcomeSummary:
+      "Autumn rain drums against the tall stained glass of the Small Council chamber as you take your place at the head of the table. Your predecessor's wax seal still cools beside the ledger, and four watchful advisors weigh every word you speak.",
+    crisisTitle: "The Ashwood Grain Mutiny",
+    crisisDescription:
+      "Lord Ashwood has seized three royal grain barges on the Blackwater, claiming your autumn crown tariff is unlawful. Hungry dockworkers in the capital are already gathering outside the Mud Gate.",
+    councilArguments: [
+      {
+        councilor_id: "war",
+        councilor_name: COUNCILOR_META.war.name,
+        title: COUNCILOR_META.war.title,
+        statement:
+          "Send two hundred mounted lances to Ashwood Keep tonight. Burn his storehouses if he bars the gate, and hang the dock agitators so the city remembers whose steel keeps the peace.",
+      },
+      {
+        councilor_id: "coin",
+        councilor_name: COUNCILOR_META.coin.name,
+        title: COUNCILOR_META.coin.title,
+        statement:
+          "Pitched skirmishes drain gold we cannot spare, Your Grace. Grant Ashwood a quiet rebate on his wool duties in return for the barges, and pay the city watch double to clear the quays.",
+      },
+      {
+        councilor_id: "faith",
+        councilor_name: COUNCILOR_META.faith.name,
+        title: COUNCILOR_META.faith.title,
+        statement:
+          "Spilling blood in your first week will turn every parish against the throne. Open the alms-chests to feed the Mud Gate crowds while I summon Ashwood to answer before the Seven.",
+      },
+    ],
+  },
+  {
+    outcomeSummary:
+      "Torchlight flickers across the obsidian table as the bells of the citadel announce your coronation's first dawn. Before the ink on your royal oath has dried, sealed dispatches arrive from the borderlands.",
+    crisisTitle: "Debt of the Iron Harbor",
+    crisisDescription:
+      "Envoys from the Braavosi Guild have anchored in the harbor, demanding immediate interest on old crown war loans or they will freeze salt and timber imports before winter.",
+    councilArguments: [
+      {
+        councilor_id: "coin",
+        councilor_name: COUNCILOR_META.coin.name,
+        title: COUNCILOR_META.coin.title,
+        statement:
+          "Pay the interest from the treasury today, or every merchant fleet in the Narrow Sea will shun our ports. A crown that breaks its bond invites ruin faster than any army.",
+      },
+      {
+        councilor_id: "whisperers",
+        councilor_name: COUNCILOR_META.whisperers.name,
+        title: COUNCILOR_META.whisperers.title,
+        statement:
+          "The chief envoy dines privately tonight with two minor lords who harbor old grievances. Give me leave to intercept their letters—perhaps his ledger contains clauses he would rather hide.",
+      },
+      {
+        councilor_id: "war",
+        councilor_name: COUNCILOR_META.war.name,
+        title: COUNCILOR_META.war.title,
+        statement:
+          "Impound their flagship under harbor chains until they lower their terms. Bankers only respect steel when they know coin alone cannot buy the Iron Throne.",
+      },
+    ],
+  },
+  {
+    outcomeSummary:
+      "A cold wind sweeps through the council gallery on the first morning of your reign. Four chains of office gleam around the table, yet none of your advisors looks entirely surprised by the crisis awaiting you.",
+    crisisTitle: "Whispers of the Red Cloaks",
+    crisisDescription:
+      "A detachment of the late king's Red Cloaks has refused to swear new fealty, barricading themselves inside the northern gatehouse with three chests of royal silver.",
+    councilArguments: [
+      {
+        councilor_id: "whisperers",
+        councilor_name: COUNCILOR_META.whisperers.name,
+        title: COUNCILOR_META.whisperers.title,
+        statement:
+          "Storming the gatehouse will leave dead guardsmen and an empty vault, Your Grace. Someone inside the city paid their captain—let me buy one sergeant's tongue before dawn.",
+      },
+      {
+        councilor_id: "war",
+        councilor_name: COUNCILOR_META.war.name,
+        title: COUNCILOR_META.war.title,
+        statement:
+          "Mutiny inside the capital walls cannot be bargained with. Bring up siege rams and take the gatehouse by midnight, or every garrison in the realm will test your spine.",
+      },
+      {
+        councilor_id: "faith",
+        councilor_name: COUNCILOR_META.faith.name,
+        title: COUNCILOR_META.faith.title,
+        statement:
+          "Many of those men have kin in the lower wards. Promise safe pardon to any soldier who lays down his spear before vespers, and arrest only their captain.",
+      },
+    ],
+  },
+  {
+    outcomeSummary:
+      "Candles burn low as you take the royal seat for your inaugural council. Outside the keep, heralds proclaim your rule, while inside, old rivalries stir behind courteous smiles.",
+    crisisTitle: "The Starry Sept Tithe Dispute",
+    crisisDescription:
+      "Northern lords have halted wheat caravans bound for the capital, protesting a new Faith tithe collected at royal river crossings. Bread prices have doubled in a single night.",
+    councilArguments: [
+      {
+        councilor_id: "faith",
+        councilor_name: COUNCILOR_META.faith.name,
+        title: COUNCILOR_META.faith.title,
+        statement:
+          "The tithe feeds orphans and repairs our sanctuaries, Your Grace. Suspend it now and you tell the realm that defiant lords outrank both Crown and Seven.",
+      },
+      {
+        councilor_id: "coin",
+        councilor_name: COUNCILOR_META.coin.name,
+        title: COUNCILOR_META.coin.title,
+        statement:
+          "Exempt the northern grain wagons from the river toll while keeping the tithe on luxury silks. Empty bellies breed riots far faster than offended septons.",
+      },
+      {
+        councilor_id: "whisperers",
+        councilor_name: COUNCILOR_META.whisperers.name,
+        title: COUNCILOR_META.whisperers.title,
+        statement:
+          "Two river wardens have been pocketing half the tithe before it ever reaches the Sept. Expose them quietly, and the northern lords will reopen the roads without losing face.",
+      },
+    ],
+  },
+];
+
+// Start a new reign (Turn 1 - instant chamber setup so play begins immediately)
+app.post("/api/game/new", (_req, res) => {
   try {
+    const vexKey = process.env.VEX_API_KEY?.trim();
+    const geminiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!vexKey && (!geminiKey || geminiKey === "MY_GEMINI_API_KEY")) {
+      res.status(400).json({
+        error:
+          "AI API key is not configured. Add GEMINI_API_KEY or VEX_API_KEY in Settings > Secrets.",
+      });
+      return;
+    }
+
     const sessionId = crypto.randomUUID();
     const initialStats: RealmStats = {
       treasury: 60,
@@ -561,24 +702,7 @@ app.post("/api/game/new", async (_req, res) => {
       faith: primaryConspirator === "faith" ? 32 : 14,
     };
 
-    const prompt = `Begin a brand new 10-turn reign for Turn 1 (Season: Autumn).
-Initial Realm Stats: Treasury 60, Army 60, Public Loyalty 60, Crown Authority 60.
-Hidden Secret Conspirator Seed (never state openly): ${COUNCILOR_META[primaryConspirator].name} (${primaryConspirator}) begins slightly disgruntled (betrayal ${initialBetrayal[primaryConspirator]}).
-
-Generate the opening crisis of the reign:
-- outcome_summary: Set the scene in the Small Council chamber on the first morning of the new monarch's rule (2 sentences).
-- crisis_title & crisis_description: A gripping first political crisis threatening the realm.
-- council_arguments: Exactly 3 of the 4 councilors arguing conflicting positions with subtle self-interest.
-- stat_deltas: { treasury: 0, army: 0, loyalty: 0, authority: 0 }
-- betrayal_deltas: { whisperers: 0, coin: 0, war: 0, faith: 0 }
-- betrayal_clue: null or empty string
-- game_over: "continue"
-- epilogue: null or empty string`;
-
-    const aiResult = await callGameMasterAI({
-      prompt,
-      highStakes: false,
-    });
+    const opening = OPENING_SCENARIOS[crypto.randomInt(0, OPENING_SCENARIOS.length)];
 
     const statuses: Record<CouncilorId, CouncilorVisibilityStatus> = {
       whisperers: "Guarded",
@@ -595,16 +719,14 @@ Generate the opening crisis of the reign:
       lastStatDeltas: { treasury: 0, army: 0, loyalty: 0, authority: 0 },
       betrayalMeters: initialBetrayal,
       statuses,
-      outcomeSummary: aiResult.parsed.outcome_summary,
-      crisisTitle: aiResult.parsed.crisis_title,
-      crisisDescription: aiResult.parsed.crisis_description,
-      councilArguments: sanitizeArguments(aiResult.parsed.council_arguments, statuses),
+      outcomeSummary: opening.outcomeSummary,
+      crisisTitle: opening.crisisTitle,
+      crisisDescription: opening.crisisDescription,
+      councilArguments: sanitizeArguments(opening.councilArguments, statuses),
       intel: [],
       gameOver: "continue",
       epilogue: null,
       traitorRevealed: null,
-      previousResponseId: aiResult.responseId,
-      previousInteractionId: aiResult.interactionId,
       history: [],
       updatedAt: Date.now(),
     };
@@ -1190,7 +1312,8 @@ app.post("/mcp", (req, res) => {
 
 async function startServer() {
   if (process.env.NODE_ENV !== "production") {
-    const { createServer: createViteServer } = await import("vite");
+    const vitePkg = "vite";
+    const { createServer: createViteServer } = await import(vitePkg);
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
