@@ -1,0 +1,6 @@
+{
+  "name": "The Iron Council",
+  "description": "A dark-fantasy political strategy and betrayal game where you rule the Small Council, uncover plots, and fight to hold the Iron Throne.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
